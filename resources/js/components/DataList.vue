@@ -202,12 +202,14 @@ function go(number) {
             </select>
             <span>per page</span>
             <div class="spacer"></div>
-            <button type="button" :disabled="currentPage === 1" @click="go(currentPage - 1)">Prev</button>
-            <template v-for="(number, index) in pageButtons" :key="number">
-                <span v-if="index > 0 && number - pageButtons[index - 1] > 1">…</span>
-                <button type="button" :class="{ on: number === currentPage }" @click="go(number)">{{ number }}</button>
-            </template>
-            <button type="button" :disabled="currentPage === pageCount" @click="go(currentPage + 1)">Next</button>
+            <div class="pager-nav">
+                <button type="button" :disabled="currentPage === 1" @click="go(currentPage - 1)">Prev</button>
+                <template v-for="(number, index) in pageButtons" :key="number">
+                    <span v-if="index > 0 && number - pageButtons[index - 1] > 1">…</span>
+                    <button type="button" :class="{ on: number === currentPage }" @click="go(number)">{{ number }}</button>
+                </template>
+                <button type="button" :disabled="currentPage === pageCount" @click="go(currentPage + 1)">Next</button>
+            </div>
         </div>
     </div>
 </template>

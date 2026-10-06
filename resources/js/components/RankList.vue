@@ -11,7 +11,7 @@ const max = computed(() => Math.max(...props.items.map((item) => item.value), 0)
 <template>
     <ul class="ranklist">
         <li v-for="item in items" :key="item.name">
-            <span style="min-width:150px">{{ item.name }}</span>
+            <span class="rank-name">{{ item.name }}</span>
             <span class="bar"><i :style="{ width: (item.value / max * 100) + '%' }"></i></span>
             <span class="n">{{ item.value }}</span>
         </li>

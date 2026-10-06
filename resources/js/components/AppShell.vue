@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from './Icon.vue';
 import { applyTheme, can, currentRole, currentUser, db, firstError, fmtRel, initials, resolvedMode, save, signOut, toast, ui } from '../store';
@@ -23,13 +23,19 @@ const title = computed(() => ui.pageTitle || route.meta.title || 'Dashboard');
 const crumb = computed(() => route.meta.crumb || 'Home');
 const unread = computed(() => db.notifications.filter((item) => !item.is_read).length);
 const modeIcon = computed(() => resolvedMode() === 'dark' ? 'moon' : 'sun');
+const isMobileNav = ref(window.innerWidth <= 1024);
+const menuLabel = computed(() => {
+    if (isMobileNav.value) return ui.drawer ? 'Close menu' : 'Open menu';
+    return ui.collapsed ? 'Expand menu' : 'Collapse menu';
+});
 
 function isActive(path) {
     return route.path === path || route.path.startsWith(path + '/');
 }
 
 function toggleNav() {
-    if (window.innerWidth <= 1024) ui.drawer = !ui.drawer;
+    ui.dropdown = null;
+    if (isMobileNav.value) ui.drawer = !ui.drawer;
     else {
         ui.collapsed = !ui.collapsed;
         localStorage.setItem('admintpl.collapsed', ui.collapsed ? '1' : '0');
@@ -37,9 +43,15 @@ function toggleNav() {
     syncBody();
 }
 
+function closeDrawer() {
+    ui.drawer = false;
+}
+
 function syncBody() {
-    document.body.classList.toggle('collapsed', ui.collapsed && window.innerWidth > 1024);
-    document.body.classList.toggle('drawer', ui.drawer);
+    isMobileNav.value = window.innerWidth <= 1024;
+    if (!isMobileNav.value) ui.drawer = false;
+    document.body.classList.toggle('collapsed', ui.collapsed && !isMobileNav.value);
+    document.body.classList.toggle('drawer', ui.drawer && isMobileNav.value);
 }
 
 function toggleDropdown(name, event) {
@@ -49,6 +61,15 @@ function toggleDropdown(name, event) {
 
 function onDocumentClick() {
     ui.dropdown = null;
+}
+
+function onKeydown(event) {
+    if (event.key !== 'Escape' || ui.modal) return;
+    if (ui.dropdown) {
+        ui.dropdown = null;
+        return;
+    }
+    if (ui.drawer) closeDrawer();
 }
 
 function toggleMode() {
@@ -77,13 +98,17 @@ async function logout() {
     }
 }
 
+watch(() => ui.drawer, syncBody);
+
 onMounted(() => {
     syncBody();
     document.addEventListener('click', onDocumentClick);
+    document.addEventListener('keydown', onKeydown);
     window.addEventListener('resize', syncBody);
 });
 onUnmounted(() => {
     document.removeEventListener('click', onDocumentClick);
+    document.removeEventListener('keydown', onKeydown);
     window.removeEventListener('resize', syncBody);
     document.body.classList.remove('collapsed', 'drawer');
 });
@@ -91,10 +116,12 @@ onUnmounted(() => {
 
 <template>
     <div class="app">
+        <button v-if="ui.drawer" class="drawer-backdrop" type="button" aria-label="Close menu" @click="closeDrawer"></button>
         <aside class="sidebar">
             <div class="brand">
                 <div class="brand-mark">{{ db.settings.app.short_name }}</div>
                 <div class="brand-name">{{ db.settings.app.name }}</div>
+                <button v-if="ui.drawer" class="icon-btn sidebar-close" type="button" aria-label="Close menu" @click="closeDrawer"><Icon name="x" /></button>
             </div>
             <nav class="nav">
                 <div class="nav-label">Main</div>
@@ -113,8 +140,8 @@ onUnmounted(() => {
         </aside>
         <div class="main">
             <header class="topbar">
-                <button class="icon-btn" type="button" aria-label="Toggle menu" @click="toggleNav"><Icon name="menu" /></button>
-                <div>
+                <button class="icon-btn" type="button" :aria-label="menuLabel" :aria-expanded="isMobileNav ? ui.drawer : !ui.collapsed" @click="toggleNav"><Icon :name="ui.drawer ? 'x' : 'menu'" /></button>
+                <div class="topbar-heading">
                     <div class="crumb">{{ crumb }}</div>
                     <div class="page-title">{{ title }}</div>
                 </div>
