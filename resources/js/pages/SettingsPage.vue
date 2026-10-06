@@ -16,8 +16,6 @@ const tabs = [
     { id: 'localisation', label: 'Localisation' },
     { id: 'branding', label: 'Branding' },
     { id: 'security', label: 'Security', perm: 'setting.update_security' },
-    { id: 'notification', label: 'Notifications' },
-    { id: 'data', label: 'Data & audit' },
     { id: 'system', label: 'System' },
 ];
 const savePerm = {
@@ -25,8 +23,6 @@ const savePerm = {
     localisation: 'setting.update_localisation',
     branding: 'setting.update_branding',
     security: 'setting.update_security',
-    notification: 'setting.update_security',
-    data: 'setting.update_security',
     system: 'setting.update_security',
 };
 
@@ -113,8 +109,6 @@ function resetTab() {
                 localisation: [['app', ['timezone', 'date_format', 'time_format', 'week_start', 'locale', 'number_format', 'currency']]],
                 branding: [['app', ['name', 'short_name', 'login_tagline', 'footer', 'support_email', 'url', 'logo']]],
                 security: [['security', Object.keys(DEFAULT_SETTINGS.security)]],
-                notification: [['notification', Object.keys(DEFAULT_SETTINGS.notification)]],
-                data: [['data', Object.keys(DEFAULT_SETTINGS.data)]],
                 system: [['system', Object.keys(DEFAULT_SETTINGS.system)], ['app', ['environment']]],
             };
             for (const [group, keys] of map[tab.value] || []) {
@@ -266,38 +260,6 @@ onBeforeUnmount(() => applyTheme());
                 <div class="field"><label>IP allowlist</label><textarea v-model="db.settings.security.ip_allowlist" class="input" rows="2" placeholder="203.0.113.0/24"></textarea><div class="hint">Blank allows every address.</div></div>
             </div>
         </template>
-
-        <template v-else-if="tab === 'notification'">
-            <div class="form-section">
-                <h3>Outgoing mail</h3>
-                <div class="grid-2">
-                    <div class="field"><label>SMTP host</label><input v-model="db.settings.notification.smtp_host" class="input"></div>
-                    <div class="field"><label>Port</label><input v-model.number="db.settings.notification.smtp_port" class="input" type="number"></div>
-                    <div class="field"><label>Encryption</label><select v-model="db.settings.notification.smtp_encryption" class="select"><option>TLS</option><option>SSL</option><option>None</option></select></div>
-                    <div class="field"><label>Sender name</label><input v-model="db.settings.notification.sender_name" class="input"></div>
-                    <div class="field"><label>Sender address</label><input v-model="db.settings.notification.sender_email" class="input"></div>
-                    <div class="field"><label>In-app retention (days)</label><input v-model.number="db.settings.notification.retention_days" class="input" type="number"></div>
-                </div>
-                <button class="btn" type="button" @click="toast('Test email sent to ' + db.settings.notification.sender_email, 'info')">Send test email</button>
-            </div>
-            <div class="form-section">
-                <h3>Notify on</h3>
-                <label class="switch"><input v-model="db.settings.notification.on_user_created" type="checkbox"><span>A user is created</span></label><br>
-                <label class="switch"><input v-model="db.settings.notification.on_password_reset" type="checkbox"><span>A password is reset</span></label><br>
-                <label class="switch"><input v-model="db.settings.notification.on_role_changed" type="checkbox"><span>A role changes</span></label><br>
-                <label class="switch"><input v-model="db.settings.notification.on_lockout" type="checkbox"><span>An account is locked out</span></label>
-            </div>
-        </template>
-
-        <div v-else-if="tab === 'data'" class="form-section">
-            <div class="grid-2">
-                <div class="field"><label>Default page size</label><select v-model.number="db.settings.data.page_size" class="select"><option :value="10">10</option><option :value="25">25</option><option :value="50">50</option><option :value="100">100</option></select></div>
-                <div class="field"><label>Maximum export rows</label><input v-model.number="db.settings.data.max_export_rows" class="input" type="number"></div>
-                <div class="field"><label>Audit log retention (days)</label><input v-model.number="db.settings.data.audit_retention_days" class="input" type="number"></div>
-                <div class="field"><label>Purge soft-deleted after (days, 0 = never)</label><input v-model.number="db.settings.data.purge_deleted_days" class="input" type="number"></div>
-                <div class="field"><label>Export date range cap (days)</label><input v-model.number="db.settings.data.export_range_cap_days" class="input" type="number"></div>
-            </div>
-        </div>
 
         <div v-else-if="tab === 'system'" class="form-section">
             <label class="switch"><input v-model="db.settings.system.maintenance" type="checkbox"><span>Maintenance mode (SUPER_ADMIN bypasses it)</span></label>

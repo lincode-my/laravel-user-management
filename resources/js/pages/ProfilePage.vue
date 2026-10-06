@@ -3,15 +3,14 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import StatusBadge from '../components/StatusBadge.vue';
 import { PRESETS } from '../mock';
-import { applyTheme, can, currentRole, currentUser, db, effectiveCodes, fmtDate, fmtRel, initials, logActivity, passwordRules, permissionGroups, save, toast, ui } from '../store';
+import { applyTheme, can, currentRole, currentUser, db, effectiveCodes, fmtDate, fmtRel, initials, logActivity, passwordRules, save, toast, ui } from '../store';
 
 const route = useRoute();
 const router = useRouter();
-const tabs = ['details', 'password', 'theme', 'access'];
+const tabs = ['details', 'password', 'theme'];
 const tab = ref(tabs.includes(route.query.tab) ? route.query.tab : 'details');
 const me = computed(() => currentUser());
 const role = computed(() => currentRole());
-const groups = computed(() => permissionGroups());
 const held = computed(() => new Set(effectiveCodes()));
 const form = computed(() => me.value);
 const current = ref('');
@@ -85,7 +84,6 @@ const policy = computed(() => {
             <button type="button" :class="{ on: tab === 'details' }" @click="tab = 'details'">Details</button>
             <button type="button" :class="{ on: tab === 'password' }" @click="tab = 'password'">Change Password</button>
             <button type="button" :class="{ on: tab === 'theme' }" @click="tab = 'theme'">My Theme</button>
-            <button type="button" :class="{ on: tab === 'access' }" @click="tab = 'access'">My Access</button>
         </div>
         <template v-if="tab === 'details'">
             <div class="form-section">
@@ -161,20 +159,5 @@ const policy = computed(() => {
                 </div>
             </template>
         </template>
-        <div v-else class="form-section">
-            <p style="font-size:13px;color:var(--text-muted);margin:0 0 14px">What your role lets you do. Read-only — changes go through Role Management.</p>
-            <div v-for="(list, resource) in groups" :key="resource" class="perm-group">
-                <div class="perm-group-head">
-                    <span class="name">{{ String(resource).replace('-', ' ') }}</span>
-                    <span class="count">{{ list.filter((permission) => held.has(permission.code)).length }} of {{ list.length }}</span>
-                </div>
-                <div class="perm-list">
-                    <div v-for="permission in list" :key="permission.code" class="perm-row" :class="{ off: !held.has(permission.code) }">
-                        <span :style="{ color: held.has(permission.code) ? 'var(--color-success)' : 'var(--text-muted)' }">{{ held.has(permission.code) ? '✓' : '✕' }}</span>
-                        <span class="meta"><b>{{ permission.name }}</b><span class="mono code">{{ permission.code }}</span></span>
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
 </template>

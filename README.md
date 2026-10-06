@@ -18,7 +18,7 @@ npm run dev
 
 Open [http://localhost:8080](http://localhost:8080).
 
-Sign in with any password. `lin.cheng` is the super administrator. A viewer account is listed on the sign-in card. **View as** in the top bar redraws the console for another role.
+Sign in with any password. `lin.cheng` is the super administrator. A viewer account is listed on the sign-in card.
 
 `npm run build` writes production assets into `public/build` so the Docker site works without the Vite dev server.
 

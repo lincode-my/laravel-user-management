@@ -1,11 +1,10 @@
 <script setup>
 import { computed, onMounted, onUnmounted } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import Icon from './Icon.vue';
-import { applyTheme, can, currentRole, currentUser, db, fmtRel, initials, openModal, resetDemo, resolvedMode, roleName, save, toast, ui } from '../store';
+import { applyTheme, can, currentRole, currentUser, db, fmtRel, initials, resolvedMode, save, ui } from '../store';
 
 const route = useRoute();
-const router = useRouter();
 
 const nav = [
     { to: '/dashboard', icon: 'dashboard', label: 'Dashboard', perm: null },
@@ -51,15 +50,6 @@ function onDocumentClick() {
     ui.dropdown = null;
 }
 
-function onViewAs(event) {
-    const code = event.target.value;
-    db.session.view_as = code;
-    save();
-    toast('Now viewing as ' + roleName(code), 'info');
-    const perm = typeof route.meta.perm === 'function' ? route.meta.perm(route) : route.meta.perm;
-    if (perm && !can(perm)) router.push({ name: 'forbidden', query: { need: perm } });
-}
-
 function toggleMode() {
     db.settings.theme.mode = db.settings.theme.mode === 'dark' ? 'light' : 'dark';
     save();
@@ -75,20 +65,6 @@ function markAll() {
     db.notifications.forEach((item) => { item.is_read = true; });
     save();
     ui.dropdown = null;
-}
-
-function confirmReset() {
-    openModal({
-        title: 'Reset demo data?',
-        body: 'Every change you have made in this prototype is discarded and the original demo dataset is restored.',
-        confirm: 'Reset',
-        danger: true,
-        onConfirm: () => {
-            resetDemo();
-            toast('Demo data restored');
-            router.push('/dashboard');
-        },
-    });
 }
 
 onMounted(() => {
@@ -134,13 +110,6 @@ onUnmounted(() => {
                 </div>
                 <div class="spacer"></div>
                 <span v-if="db.settings.app.environment !== 'Production'" class="env-strip">{{ db.settings.app.environment }}</span>
-                <label class="switch view-as" title="Prototype only: re-renders the console as if you held this role">
-                    <span>View as</span>
-                    <select class="select compact" :value="db.session.view_as" @change="onViewAs">
-                        <option v-for="item in db.roles" :key="item.code" :value="item.code">{{ item.name }}</option>
-                    </select>
-                </label>
-                <button class="icon-btn" type="button" title="Reset demo data" @click="confirmReset"><Icon name="refresh" /></button>
                 <button class="icon-btn" type="button" title="Light / dark" @click="toggleMode"><Icon :name="modeIcon" /></button>
                 <div class="menu-anchor" @click.stop>
                     <button class="icon-btn" type="button" aria-label="Notifications" @click="toggleDropdown('bell', $event)">

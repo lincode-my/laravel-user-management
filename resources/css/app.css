@@ -355,9 +355,6 @@ input[type="checkbox"].cb { width: 16px; height: 16px; accent-color: var(--color
 
 .ico { display: contents; }
 .select.auto, .pager .select { width: auto; }
-.select.compact { width: auto; height: 32px; }
-.view-as { margin-right: 4px; }
-.view-as > span { font-size: 12px; color: var(--text-muted); font-weight: 600; }
 .menu-anchor { position: relative; }
 .menu-anchor .dropdown { top: calc(100% + 8px); right: 0; }
 .align-right { text-align: right; }

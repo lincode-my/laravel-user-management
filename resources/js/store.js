@@ -33,14 +33,6 @@ export function save() {
     }
 }
 
-export function resetDemo() {
-    const fresh = buildDb();
-    for (const key of Object.keys(db)) delete db[key];
-    Object.assign(db, fresh);
-    save();
-    applyTheme();
-}
-
 export function currentUser() {
     return db.users.find((user) => user.id === db.session.user_id) || db.users[0];
 }
