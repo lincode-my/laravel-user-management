@@ -2,13 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Setting;
 use App\RoleStatus;
 use App\UserStatus;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 class StoreUserRequest extends FormRequest
 {
@@ -80,7 +80,7 @@ class StoreUserRequest extends FormRequest
                 UserStatus::Inactive,
                 UserStatus::Pending,
             ])],
-            'password' => ['required', 'string', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'string', 'confirmed', Setting::passwordRule()],
         ];
     }
 

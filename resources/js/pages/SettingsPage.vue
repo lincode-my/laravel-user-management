@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import StatusBadge from '../components/StatusBadge.vue';
 import { DEFAULT_SETTINGS, PRESETS, THEME_TOKENS, TIMEZONES } from '../mock';
-import { applyTheme, can, db, fmtDate, logActivity, openModal, save, toast, ui } from '../store';
+import { applyTheme, can, db, firstError, fmtDate, openModal, saveSettings, toast, ui } from '../store';
 
 const route = useRoute();
 const router = useRouter();
@@ -82,15 +82,84 @@ function onHex(key, value) {
 }
 
 function saveTab() {
-    if (tab.value === 'appearance') {
-        Object.assign(db.settings.theme, clone(draft));
-        logActivity('setting.changed', 'Changed the appearance theme to ' + draft.preset);
-    } else {
-        logActivity('setting.changed', 'Updated the ' + tab.value + ' settings');
+    const payload = tab.value === 'appearance' ? clone(draft) : sectionPayload(tab.value);
+    persist(tab.value, payload, 'Settings saved');
+}
+
+function sectionPayload(id) {
+    if (id === 'localisation') {
+        return {
+            timezone: db.settings.app.timezone,
+            date_format: db.settings.app.date_format,
+            time_format: db.settings.app.time_format,
+            week_start: db.settings.app.week_start,
+            locale: db.settings.app.locale,
+            number_format: db.settings.app.number_format,
+            currency: db.settings.app.currency,
+        };
     }
-    save();
-    applyTheme();
-    toast('Settings saved');
+    if (id === 'branding') {
+        return {
+            name: db.settings.app.name,
+            short_name: db.settings.app.short_name,
+            login_tagline: db.settings.app.login_tagline,
+            footer: db.settings.app.footer,
+            support_email: db.settings.app.support_email,
+            url: db.settings.app.url,
+            logo: db.settings.app.logo,
+        };
+    }
+    if (id === 'security') return clone(db.settings.security);
+    return {
+        maintenance: db.settings.system.maintenance,
+        maintenance_message: db.settings.system.maintenance_message,
+        environment: db.settings.app.environment,
+    };
+}
+
+function defaultsFor(id) {
+    if (id === 'appearance') return clone(DEFAULT_SETTINGS.theme);
+    if (id === 'localisation') {
+        const app = DEFAULT_SETTINGS.app;
+        return {
+            timezone: app.timezone,
+            date_format: app.date_format,
+            time_format: app.time_format,
+            week_start: app.week_start,
+            locale: app.locale,
+            number_format: app.number_format,
+            currency: app.currency,
+        };
+    }
+    if (id === 'branding') {
+        const app = DEFAULT_SETTINGS.app;
+        return {
+            name: app.name,
+            short_name: app.short_name,
+            login_tagline: app.login_tagline,
+            footer: app.footer,
+            support_email: app.support_email,
+            url: app.url,
+            logo: app.logo,
+        };
+    }
+    if (id === 'security') return clone(DEFAULT_SETTINGS.security);
+    return {
+        maintenance: DEFAULT_SETTINGS.system.maintenance,
+        maintenance_message: DEFAULT_SETTINGS.system.maintenance_message,
+        environment: DEFAULT_SETTINGS.app.environment,
+    };
+}
+
+async function persist(section, payload, message) {
+    try {
+        await saveSettings(section, payload);
+        if (section === 'appearance') Object.assign(draft, clone(db.settings.theme));
+        applyTheme();
+        toast(message);
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 
 function resetTab() {
@@ -100,21 +169,12 @@ function resetTab() {
         confirm: 'Reset',
         body: 'Only the ' + tab.value + ' settings are reset. Nothing else changes.',
         onConfirm: () => {
+            const payload = defaultsFor(tab.value);
             if (tab.value === 'appearance') {
-                Object.assign(draft, clone(DEFAULT_SETTINGS.theme));
+                Object.assign(draft, payload);
                 applyTheme(draft);
-                return;
             }
-            const map = {
-                localisation: [['app', ['timezone', 'date_format', 'time_format', 'week_start', 'locale', 'number_format', 'currency']]],
-                branding: [['app', ['name', 'short_name', 'login_tagline', 'footer', 'support_email', 'url', 'logo']]],
-                security: [['security', Object.keys(DEFAULT_SETTINGS.security)]],
-                system: [['system', Object.keys(DEFAULT_SETTINGS.system)], ['app', ['environment']]],
-            };
-            for (const [group, keys] of map[tab.value] || []) {
-                for (const key of keys) db.settings[group][key] = clone(DEFAULT_SETTINGS[group][key]);
-            }
-            toast('Defaults restored for this tab');
+            persist(tab.value, payload, 'Defaults restored for this tab');
         },
     });
 }
@@ -138,7 +198,7 @@ onBeforeUnmount(() => applyTheme());
     <div class="page-head">
         <div>
             <h1>Setting</h1>
-            <div class="sub">Each tab saves on its own and is gated by its own permission.</div>
+            <div class="sub">Each tab saves on its own. Saved values apply to every user.</div>
         </div>
     </div>
     <div class="card">
@@ -229,7 +289,7 @@ onBeforeUnmount(() => applyTheme());
             <div class="field">
                 <label>Logo</label>
                 <input class="input file-input" type="file" accept="image/*" @change="onLogo">
-                <div class="hint">PNG or SVG, max 1MB. Held in this browser for the preview.</div>
+                <div class="hint">PNG, SVG, JPEG, or WebP, max 1MB. Saved for every user.</div>
                 <img v-if="db.settings.app.logo" class="logo-preview" :src="db.settings.app.logo" alt="Logo preview">
             </div>
         </div>

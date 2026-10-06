@@ -7,7 +7,9 @@ use App\Http\Requests\UpdateProfileRequest;
 use App\Http\Requests\UpdateThemeRequest;
 use App\Http\Resources\UserResource;
 use App\Models\ActivityLog;
+use App\Models\Setting;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\ValidationException;
 
 class ProfileController extends Controller
 {
@@ -41,9 +43,15 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
-        $user->update([
-            'theme_preset' => $request->validated('theme_preset'),
-        ]);
+        if (Setting::current()->group('theme')['lock'] === true) {
+            $field = $request->exists('theme_mode') && ! $request->exists('theme_preset') ? 'theme_mode' : 'theme_preset';
+
+            throw ValidationException::withMessages([
+                $field => 'Theme is locked to the company default.',
+            ]);
+        }
+
+        $user->update($request->safe()->only(['theme_preset', 'theme_mode']));
 
         return new UserResource($user->load('role'));
     }

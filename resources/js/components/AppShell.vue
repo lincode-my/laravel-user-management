@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from './Icon.vue';
-import { applyTheme, can, currentRole, currentUser, db, firstError, fmtRel, initials, resolvedMode, save, signOut, toast, ui } from '../store';
+import { can, currentRole, currentUser, db, firstError, fmtRel, initials, resolvedMode, saveTheme, signOut, toast, ui } from '../store';
 
 const route = useRoute();
 const router = useRouter();
@@ -72,15 +72,21 @@ function onKeydown(event) {
     if (ui.drawer) closeDrawer();
 }
 
-function toggleMode() {
-    db.settings.theme.mode = db.settings.theme.mode === 'dark' ? 'light' : 'dark';
-    save();
-    applyTheme();
+async function toggleMode() {
+    if (db.settings.theme.lock) {
+        toast('Theme is locked to the company default.', 'error');
+        return;
+    }
+    const next = resolvedMode() === 'dark' ? 'light' : 'dark';
+    try {
+        await saveTheme({ theme_mode: next });
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 
 function markRead(item) {
     item.is_read = true;
-    save();
 }
 
 function markAll() {

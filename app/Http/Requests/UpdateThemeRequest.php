@@ -15,8 +15,18 @@ class UpdateThemeRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $merge = [];
+
         if ($this->input('theme_preset') === '') {
-            $this->merge(['theme_preset' => null]);
+            $merge['theme_preset'] = null;
+        }
+
+        if ($this->input('theme_mode') === '') {
+            $merge['theme_mode'] = null;
+        }
+
+        if ($merge !== []) {
+            $this->merge($merge);
         }
     }
 
@@ -26,7 +36,7 @@ class UpdateThemeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'theme_preset' => ['nullable', 'string', Rule::in([
+            'theme_preset' => ['sometimes', 'nullable', 'string', Rule::in([
                 'Default Blue',
                 'Corporate Navy',
                 'Emerald',
@@ -34,6 +44,7 @@ class UpdateThemeRequest extends FormRequest
                 'Violet',
                 'Amber',
             ])],
+            'theme_mode' => ['sometimes', 'nullable', 'string', Rule::in(['light', 'dark', 'system'])],
         ];
     }
 
@@ -44,6 +55,7 @@ class UpdateThemeRequest extends FormRequest
     {
         return [
             'theme_preset.in' => 'Choose a palette from the list.',
+            'theme_mode.in' => 'Choose light, dark, or system.',
         ];
     }
 }

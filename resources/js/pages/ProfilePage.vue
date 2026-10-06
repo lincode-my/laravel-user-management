@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import StatusBadge from '../components/StatusBadge.vue';
 import { PRESETS } from '../mock';
 import { firstError } from '../api';
-import { applyTheme, can, changePassword, currentRole, currentUser, db, effectiveCodes, fmtDate, fmtRel, initials, passwordRules, save, saveProfile, saveThemePreset, toast, ui } from '../store';
+import { can, changePassword, currentRole, currentUser, db, effectiveCodes, fmtDate, fmtRel, initials, passwordRules, saveProfile, saveTheme, saveThemePreset, toast, ui } from '../store';
 
 const route = useRoute();
 const router = useRouter();
@@ -71,11 +71,16 @@ async function pickPreset(name) {
     }
 }
 
-function pickMode(mode) {
-    db.settings.theme.mode = mode;
-    save();
-    applyTheme();
+async function pickMode(mode) {
+    if (!can('profile.update')) return;
+    try {
+        await saveTheme({ theme_mode: mode });
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
+
+const selectedMode = computed(() => me.value?.theme_mode || db.settings.theme.mode);
 
 const policy = computed(() => {
     const security = db.settings.security;
@@ -170,7 +175,7 @@ const policy = computed(() => {
                 <div class="form-section">
                     <h3>Mode</h3>
                     <div class="mode-row">
-                        <button v-for="mode in ['light', 'dark', 'system']" :key="mode" class="btn" :class="{ 'btn-primary': db.settings.theme.mode === mode }" type="button" @click="pickMode(mode)">
+                        <button v-for="mode in ['light', 'dark', 'system']" :key="mode" class="btn" :class="{ 'btn-primary': selectedMode === mode }" type="button" @click="pickMode(mode)">
                             {{ mode[0].toUpperCase() + mode.slice(1) }}
                         </button>
                     </div>

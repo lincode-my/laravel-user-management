@@ -6,12 +6,14 @@ use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->group(function () {
     Route::post('login', [SessionController::class, 'store'])->middleware('throttle:login');
     Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:login');
+    Route::get('settings', [SettingController::class, 'show']);
 
     Route::middleware('auth')->group(function () {
         Route::get('session', [SessionController::class, 'show']);
@@ -22,6 +24,8 @@ Route::prefix('api')->group(function () {
         Route::patch('profile/theme', [ProfileController::class, 'updateTheme'])->middleware('permission:profile.update');
 
         Route::get('activity', [ActivityController::class, 'index'])->middleware('permission:activity-log.read');
+
+        Route::put('settings/{section}', [SettingController::class, 'update']);
 
         Route::get('users/export', [UserController::class, 'export'])->middleware('permission:user.export');
         Route::post('users/{user}/restore', [UserController::class, 'restore'])->withTrashed()->middleware('permission:user.restore');

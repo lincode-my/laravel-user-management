@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Setting;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -78,5 +79,61 @@ class ProfileControllerTest extends TestCase
             ]);
 
         $this->assertTrue(Hash::check('password', $user->fresh()->password));
+    }
+
+    public function test_user_can_save_a_personal_palette(): void
+    {
+        $user = $this->userWithPermissions(['profile.update']);
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile/theme', ['theme_preset' => 'Emerald'])
+            ->assertOk()
+            ->assertJsonPath('data.theme_preset', 'Emerald');
+
+        $this->assertSame('Emerald', $user->fresh()->theme_preset);
+        $this->assertSame('Default Blue', Setting::current()->group('theme')['preset']);
+    }
+
+    public function test_personal_mode_does_not_change_the_company_theme(): void
+    {
+        $user = $this->userWithPermissions(['profile.update']);
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile/theme', ['theme_mode' => 'dark'])
+            ->assertOk()
+            ->assertJsonPath('data.theme_mode', 'dark');
+
+        $this->assertSame('dark', $user->fresh()->theme_mode);
+        $this->assertSame('light', Setting::current()->group('theme')['mode']);
+    }
+
+    public function test_invalid_personal_mode_returns_422(): void
+    {
+        $user = $this->userWithPermissions(['profile.update']);
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile/theme', ['theme_mode' => 'blue'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'theme_mode' => 'Choose light, dark, or system.',
+            ]);
+    }
+
+    public function test_locked_company_theme_rejects_a_personal_mode(): void
+    {
+        $setting = Setting::factory()->create();
+        $setting->mergeGroup('theme', ['lock' => true]);
+        $setting->save();
+
+        $user = $this->userWithPermissions(['profile.update']);
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile/theme', ['theme_mode' => 'dark'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'theme_mode' => 'Theme is locked to the company default.',
+            ]);
+
+        $this->assertNull($user->fresh()->theme_mode);
     }
 }

@@ -31,6 +31,7 @@ class UserResource extends JsonResource
             'status' => $this->status->value,
             'last_login_at' => $this->last_login_at?->toJSON(),
             'theme_preset' => $this->theme_preset,
+            'theme_mode' => $this->theme_mode,
             'created_at' => $this->created_at?->toJSON(),
             'updated_at' => $this->updated_at?->toJSON(),
             'deleted_at' => $this->deleted_at?->toJSON(),

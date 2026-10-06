@@ -17,7 +17,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(RolePermissionSeeder::class);
+        $this->call([
+            RolePermissionSeeder::class,
+            SettingSeeder::class,
+        ]);
 
         User::query()->firstOrCreate(
             ['username' => 'admin'],

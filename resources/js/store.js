@@ -2,31 +2,10 @@ import { reactive } from 'vue';
 import { download, firstError, request } from './api';
 import { DEFAULT_SETTINGS, PRESETS } from './mock';
 
-const SETTINGS_KEY = 'admintpl.settings.v1';
 const TOKEN_KEYS = ['primary', 'primary_contrast', 'secondary', 'accent', 'success', 'warning', 'danger', 'sidebar_bg', 'content_bg'];
 
-function loadSettings() {
-    const defaults = structuredClone(DEFAULT_SETTINGS);
-
-    try {
-        const saved = localStorage.getItem(SETTINGS_KEY) || localStorage.getItem('admintpl.db.v1');
-        if (!saved) return defaults;
-        const parsed = JSON.parse(saved);
-        const settings = parsed.settings ?? parsed;
-        if (!settings?.theme) return defaults;
-
-        return {
-            theme: { ...defaults.theme, ...settings.theme },
-            app: { ...defaults.app, ...settings.app },
-            security: { ...defaults.security, ...settings.security },
-            notification: { ...defaults.notification, ...settings.notification },
-            data: { ...defaults.data, ...settings.data },
-            system: { ...defaults.system, ...settings.system },
-        };
-    } catch {
-        return defaults;
-    }
-}
+localStorage.removeItem('admintpl.settings.v1');
+localStorage.removeItem('admintpl.db.v1');
 
 export const db = reactive({
     users: [],
@@ -34,7 +13,7 @@ export const db = reactive({
     permissions: [],
     activity: [],
     notifications: [],
-    settings: loadSettings(),
+    settings: structuredClone(DEFAULT_SETTINGS),
     session: { user: null },
 });
 
@@ -50,12 +29,35 @@ export const ui = reactive({
 let bootstrapped = false;
 let bootstrapping = null;
 
-export function save() {
-    try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(db.settings));
-    } catch {
-        /* quota */
-    }
+function applyServerSettings(settings) {
+    const defaults = structuredClone(DEFAULT_SETTINGS);
+
+    db.settings.theme = { ...defaults.theme, ...(settings.theme || {}) };
+    db.settings.app = { ...defaults.app, ...(settings.app || {}) };
+    db.settings.security = settings.security
+        ? { ...defaults.security, ...settings.security }
+        : structuredClone(defaults.security);
+    db.settings.notification = settings.notification
+        ? { ...defaults.notification, ...settings.notification }
+        : structuredClone(defaults.notification);
+    db.settings.data = settings.data
+        ? { ...defaults.data, ...settings.data }
+        : structuredClone(defaults.data);
+    db.settings.system = settings.system
+        ? { ...defaults.system, ...settings.system }
+        : structuredClone(defaults.system);
+    applyTheme();
+}
+
+export async function refreshSettings() {
+    const body = await request('GET', '/api/settings');
+    applyServerSettings(body.data);
+}
+
+export async function saveSettings(section, payload) {
+    const body = await request('PUT', `/api/settings/${section}`, payload);
+    applyServerSettings(body.data);
+    return body.data;
 }
 
 export function currentUser() {
@@ -93,10 +95,13 @@ export function roleName(code) {
 }
 
 export function effectiveTheme() {
-    const theme = db.settings.theme;
+    const theme = { ...db.settings.theme };
     const me = currentUser();
     if (!theme.lock && me?.theme_preset && PRESETS[me.theme_preset]) {
-        return { ...theme, ...PRESETS[me.theme_preset], preset: me.theme_preset };
+        Object.assign(theme, PRESETS[me.theme_preset], { preset: me.theme_preset });
+    }
+    if (!theme.lock && me?.theme_mode) {
+        theme.mode = me.theme_mode;
     }
     return theme;
 }
@@ -174,10 +179,6 @@ export function flag(iso) {
     return [...iso].map((ch) => String.fromCodePoint(127397 + ch.charCodeAt(0))).join('');
 }
 
-export function logActivity() {
-    // Settings still call this. Appearance is kept locally until that module has an API.
-}
-
 let toastSeq = 0;
 
 export function toast(message, kind = 'success') {
@@ -200,14 +201,15 @@ export function closeModal() {
 }
 
 export function passwordRules(value) {
-    const min = db.settings.security.pwd_min;
-    return [
-        [`At least ${min} characters`, value.length >= min],
-        ['One uppercase letter', /[A-Z]/.test(value)],
-        ['One lowercase letter', /[a-z]/.test(value)],
-        ['One digit', /[0-9]/.test(value)],
-        ['One symbol', /[^A-Za-z0-9]/.test(value)],
-    ];
+    const security = db.settings.security;
+    const rules = [[`At least ${security.pwd_min} characters`, value.length >= security.pwd_min]];
+
+    if (security.pwd_upper) rules.push(['One uppercase letter', /[A-Z]/.test(value)]);
+    if (security.pwd_lower) rules.push(['One lowercase letter', /[a-z]/.test(value)]);
+    if (security.pwd_digit) rules.push(['One digit', /[0-9]/.test(value)]);
+    if (security.pwd_symbol) rules.push(['One symbol', /[^A-Za-z0-9]/.test(value)]);
+
+    return rules;
 }
 
 export function permissionGroups() {
@@ -271,7 +273,6 @@ export function bootstrap() {
     bootstrapping = (async () => {
         try {
             await refreshSession();
-            await loadCatalog();
         } catch (error) {
             db.session.user = null;
             if (error.status !== 401) {
@@ -280,6 +281,16 @@ export function bootstrap() {
                 throw error;
             }
         }
+
+        try {
+            await refreshSettings();
+        } catch {
+            /* Keep the built-in defaults when the settings row cannot be read. */
+        }
+
+        if (currentUser()) {
+            await loadCatalog();
+        }
     })();
 
     return bootstrapping;
@@ -287,7 +298,7 @@ export function bootstrap() {
 
 export async function signIn(login, password, remember) {
     applySession(await request('POST', '/api/login', { login, password, remember }));
-    await loadCatalog();
+    await Promise.all([refreshSettings(), loadCatalog()]);
     bootstrapped = true;
 }
 
@@ -298,6 +309,11 @@ export async function signOut() {
     db.roles = [];
     db.permissions = [];
     db.activity = [];
+    try {
+        await refreshSettings();
+    } catch {
+        applyServerSettings({});
+    }
 }
 
 async function refreshWrites() {
@@ -410,11 +426,15 @@ export async function changePassword(payload) {
     return body;
 }
 
-export async function saveThemePreset(themePreset) {
-    const body = await request('PATCH', '/api/profile/theme', { theme_preset: themePreset || null });
+export async function saveTheme(payload) {
+    const body = await request('PATCH', '/api/profile/theme', payload);
     Object.assign(db.session.user, body.data);
     applyTheme();
     return body.data;
+}
+
+export async function saveThemePreset(themePreset) {
+    return saveTheme({ theme_preset: themePreset || null });
 }
 
 export { firstError };
