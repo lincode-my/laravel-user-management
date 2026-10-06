@@ -33,7 +33,7 @@ const filters = computed(() => [{
         default-sort="created_at"
         default-dir="desc"
         empty-title="No activity yet"
-        empty-body="Actions taken in this preview will show up here."
+        empty-body="Actions taken in the console show up here."
     >
         <template #cell="{ row, column }">
             <template v-if="column.key === 'created_at'">

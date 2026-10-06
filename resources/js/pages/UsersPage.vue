@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import DataList from '../components/DataList.vue';
 import Icon from '../components/Icon.vue';
 import StatusBadge from '../components/StatusBadge.vue';
-import { can, db, fmtDate, fmtRel, logActivity, openModal, roleName, save, toast } from '../store';
+import { can, db, deleteUser, exportUsers, firstError, fmtDate, fmtRel, openModal, resetUserPassword, restoreUser, roleName, toast, updateUserStatus } from '../store';
 
 const columns = [
     { key: 'username', label: 'Username', cls: 'name-cell' },
@@ -31,40 +31,59 @@ function remove(user) {
         danger: true,
         confirm: 'Delete',
         body: 'The account is soft-deleted: it leaves this list, the username and email stay reserved, and it can be restored later.',
-        onConfirm: () => {
-            user.deleted_at = new Date().toISOString();
-            save();
-            logActivity('user.deleted', 'Deleted user ' + user.username);
-            toast('User deleted');
+        onConfirm: async () => {
+            try {
+                await deleteUser(user.id);
+                toast('User deleted');
+            } catch (error) {
+                toast(firstError(error), 'error');
+            }
         },
     });
 }
 
-function restore(user) {
-    user.deleted_at = null;
-    save();
-    logActivity('user.restored', 'Restored user ' + user.username);
-    toast('User restored');
+async function restore(user) {
+    try {
+        await restoreUser(user.id);
+        toast('User restored');
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 
-function toggle(user) {
-    user.status = user.status === 'Active' ? 'Inactive' : 'Active';
-    user.updated_at = new Date().toISOString();
-    save();
-    logActivity('user.updated', `Set ${user.username} to ${user.status}`);
-    toast(`${user.username} is now ${user.status}`);
+async function toggle(user) {
+    const status = user.status === 'Active' ? 'Inactive' : 'Active';
+    try {
+        await updateUserStatus(user.id, status);
+        toast(`${user.username} is now ${status}`);
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 
 function resetPassword(user) {
     openModal({
         title: `Reset password for ${user.username}`,
         confirm: 'Send reset link',
-        bodyHtml: '<p>Choose how the password is reset. Either way the account’s active sessions are revoked.</p><label class="radio-line"><input type="radio" name="rst" checked> <span>Email a reset link, valid 60 minutes</span></label><label class="radio-line"><input type="radio" name="rst"> <span>Set a temporary password, must change at next login</span></label>',
-        onConfirm: () => {
-            logActivity('user.password_reset', 'Reset password for ' + user.username);
-            toast('Reset link sent to ' + user.email);
+        body: 'An email with a reset link, valid for 60 minutes, is sent and the account’s other sessions can sign in again only with the new password.',
+        onConfirm: async () => {
+            try {
+                const body = await resetUserPassword(user.id);
+                toast(body.message);
+            } catch (error) {
+                toast(firstError(error), 'error');
+            }
         },
     });
+}
+
+async function exportRows() {
+    try {
+        await exportUsers();
+        toast('Export downloaded');
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 </script>
 
@@ -88,7 +107,7 @@ function resetPassword(user) {
         empty-body="Create the first account to get started."
     >
         <template #toolbar>
-            <button v-if="can('user.export')" class="btn" type="button" @click="toast('Export queued — a later build writes a CSV of the filtered rows.', 'info')">
+            <button v-if="can('user.export')" class="btn" type="button" @click="exportRows">
                 <Icon name="download" :size="15" />Export
             </button>
             <RouterLink v-if="can('user.create')" class="btn btn-primary" to="/users/new"><Icon name="plus" :size="15" />New User</RouterLink>

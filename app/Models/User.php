@@ -3,6 +3,8 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\PermissionStatus;
+use App\RoleStatus;
 use App\UserStatus;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -52,5 +54,39 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    /**
+     * Permission codes resolved for this instance. Avoids repeating the lookup when several checks run in one request.
+     *
+     * @var list<string>|null
+     */
+    private ?array $resolvedPermissionCodes = null;
+
+    public function hasPermission(string $code): bool
+    {
+        return in_array($code, $this->permissionCodes(), true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function permissionCodes(): array
+    {
+        if ($this->resolvedPermissionCodes !== null) {
+            return $this->resolvedPermissionCodes;
+        }
+
+        $role = $this->role;
+
+        if ($role === null || $role->status !== RoleStatus::Active) {
+            return $this->resolvedPermissionCodes = [];
+        }
+
+        return $this->resolvedPermissionCodes = $role->permissions()
+            ->where('status', PermissionStatus::Active)
+            ->orderBy('code')
+            ->pluck('code')
+            ->all();
     }
 }

@@ -1,20 +1,42 @@
 import { reactive } from 'vue';
-import { buildDb, PRESETS } from './mock';
+import { download, firstError, request } from './api';
+import { DEFAULT_SETTINGS, PRESETS } from './mock';
 
-const KEY = 'admintpl.db.v1';
+const SETTINGS_KEY = 'admintpl.settings.v1';
 const TOKEN_KEYS = ['primary', 'primary_contrast', 'secondary', 'accent', 'success', 'warning', 'danger', 'sidebar_bg', 'content_bg'];
 
-function loadDb() {
+function loadSettings() {
+    const defaults = structuredClone(DEFAULT_SETTINGS);
+
     try {
-        const raw = localStorage.getItem(KEY);
-        if (raw) return JSON.parse(raw);
+        const saved = localStorage.getItem(SETTINGS_KEY) || localStorage.getItem('admintpl.db.v1');
+        if (!saved) return defaults;
+        const parsed = JSON.parse(saved);
+        const settings = parsed.settings ?? parsed;
+        if (!settings?.theme) return defaults;
+
+        return {
+            theme: { ...defaults.theme, ...settings.theme },
+            app: { ...defaults.app, ...settings.app },
+            security: { ...defaults.security, ...settings.security },
+            notification: { ...defaults.notification, ...settings.notification },
+            data: { ...defaults.data, ...settings.data },
+            system: { ...defaults.system, ...settings.system },
+        };
     } catch {
-        /* private mode */
+        return defaults;
     }
-    return buildDb();
 }
 
-export const db = reactive(loadDb());
+export const db = reactive({
+    users: [],
+    roles: [],
+    permissions: [],
+    activity: [],
+    notifications: [],
+    settings: loadSettings(),
+    session: { user: null },
+});
 
 export const ui = reactive({
     toasts: [],
@@ -25,27 +47,37 @@ export const ui = reactive({
     pageTitle: '',
 });
 
+let bootstrapped = false;
+let bootstrapping = null;
+
 export function save() {
     try {
-        localStorage.setItem(KEY, JSON.stringify(db));
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(db.settings));
     } catch {
         /* quota */
     }
 }
 
 export function currentUser() {
-    return db.users.find((user) => user.id === db.session.user_id) || db.users[0];
+    return db.session.user;
 }
 
 export function currentRole() {
-    return db.roles.find((role) => role.code === db.session.view_as) || null;
+    const user = currentUser();
+    if (!user?.role_code) return null;
+
+    return {
+        code: user.role_code,
+        name: user.role_name,
+        status: user.role_status,
+    };
 }
 
 export function effectiveCodes() {
     const role = currentRole();
     if (!role || role.status !== 'Active') return [];
-    const live = new Set(db.permissions.filter((permission) => permission.status === 'Active').map((permission) => permission.code));
-    return role.permissions.filter((code) => live.has(code));
+
+    return currentUser()?.permissions ?? [];
 }
 
 export function can(code) {
@@ -77,8 +109,6 @@ export function applyTheme(override) {
         : (theme.mode || 'light');
     for (const key of TOKEN_KEYS) {
         const cssKey = '--color-' + key.replaceAll('_', '-');
-        // Dark mode supplies its own page and sidebar surfaces in CSS.
-        // Inline light values would otherwise win over that palette.
         if (mode === 'dark' && (key === 'sidebar_bg' || key === 'content_bg')) {
             root.style.removeProperty(cssKey);
             continue;
@@ -144,17 +174,8 @@ export function flag(iso) {
     return [...iso].map((ch) => String.fromCodePoint(127397 + ch.charCodeAt(0))).join('');
 }
 
-export function logActivity(action, description) {
-    const me = currentUser();
-    db.activity.unshift({
-        id: 'a' + Date.now(),
-        user_id: me?.id,
-        actor: me?.username || 'system',
-        action,
-        description,
-        created_at: new Date().toISOString(),
-    });
-    save();
+export function logActivity() {
+    // Settings still call this. Appearance is kept locally until that module has an API.
 }
 
 let toastSeq = 0;
@@ -196,3 +217,204 @@ export function permissionGroups() {
     }
     return groups;
 }
+
+function applySession(body) {
+    db.session.user = {
+        ...body.data,
+        permissions: body.permissions ?? [],
+    };
+}
+
+export async function refreshSession() {
+    applySession(await request('GET', '/api/session'));
+}
+
+async function loadUsers() {
+    if (!can('user.read')) {
+        db.users = [];
+        return;
+    }
+    db.users = (await request('GET', '/api/users')).data;
+}
+
+async function loadRoles() {
+    if (!can('role.read') && !can('user.read') && !can('user.create') && !can('user.update')) {
+        db.roles = [];
+        return;
+    }
+    db.roles = (await request('GET', '/api/roles')).data;
+}
+
+async function loadPermissions() {
+    if (!can('permission.read') && !can('role.create') && !can('role.update') && !can('role.assign_permission')) {
+        db.permissions = [];
+        return;
+    }
+    db.permissions = (await request('GET', '/api/permissions')).data;
+}
+
+async function loadActivity() {
+    if (!can('activity-log.read')) {
+        db.activity = [];
+        return;
+    }
+    db.activity = (await request('GET', '/api/activity')).data;
+}
+
+export async function loadCatalog() {
+    await Promise.all([loadUsers(), loadRoles(), loadPermissions(), loadActivity()]);
+}
+
+export function bootstrap() {
+    if (bootstrapped) return bootstrapping ?? Promise.resolve();
+    bootstrapped = true;
+    bootstrapping = (async () => {
+        try {
+            await refreshSession();
+            await loadCatalog();
+        } catch (error) {
+            db.session.user = null;
+            if (error.status !== 401) {
+                bootstrapped = false;
+                bootstrapping = null;
+                throw error;
+            }
+        }
+    })();
+
+    return bootstrapping;
+}
+
+export async function signIn(login, password, remember) {
+    applySession(await request('POST', '/api/login', { login, password, remember }));
+    await loadCatalog();
+    bootstrapped = true;
+}
+
+export async function signOut() {
+    await request('POST', '/api/logout');
+    db.session.user = null;
+    db.users = [];
+    db.roles = [];
+    db.permissions = [];
+    db.activity = [];
+}
+
+async function refreshWrites() {
+    await refreshSession();
+    await loadCatalog();
+}
+
+export async function saveUser(payload, id) {
+    const body = id
+        ? await request('PUT', `/api/users/${id}`, payload)
+        : await request('POST', '/api/users', payload);
+    await refreshWrites();
+    return body.data;
+}
+
+export async function deleteUser(id) {
+    await request('DELETE', `/api/users/${id}`);
+    await refreshWrites();
+}
+
+export async function restoreUser(id) {
+    await request('POST', `/api/users/${id}/restore`);
+    await refreshWrites();
+}
+
+export async function updateUserStatus(id, status) {
+    await request('PATCH', `/api/users/${id}/status`, { status });
+    await refreshWrites();
+}
+
+export async function resetUserPassword(id) {
+    return request('POST', `/api/users/${id}/password-reset`);
+}
+
+export async function exportUsers() {
+    await download('/api/users/export', 'users.csv');
+}
+
+export async function fetchUser(id) {
+    const body = await request('GET', `/api/users/${id}`);
+    const index = db.users.findIndex((user) => user.id === body.data.id);
+    if (index === -1) db.users.push(body.data);
+    else db.users.splice(index, 1, body.data);
+    return body.data;
+}
+
+export async function saveRole(payload, id) {
+    const body = id
+        ? await request('PUT', `/api/roles/${id}`, payload)
+        : await request('POST', '/api/roles', payload);
+    await refreshWrites();
+    return body.data;
+}
+
+export async function deleteRole(id) {
+    await request('DELETE', `/api/roles/${id}`);
+    await refreshWrites();
+}
+
+export async function duplicateRole(id) {
+    const body = await request('POST', `/api/roles/${id}/duplicate`);
+    await refreshWrites();
+    return body.data;
+}
+
+export async function fetchRole(id) {
+    const body = await request('GET', `/api/roles/${id}`);
+    const index = db.roles.findIndex((role) => role.id === body.data.id);
+    if (index === -1) db.roles.push(body.data);
+    else db.roles.splice(index, 1, body.data);
+    return body.data;
+}
+
+export async function savePermission(payload, id) {
+    const body = id
+        ? await request('PUT', `/api/permissions/${id}`, payload)
+        : await request('POST', '/api/permissions', payload);
+    await refreshWrites();
+    return body.data;
+}
+
+export async function deletePermission(id) {
+    await request('DELETE', `/api/permissions/${id}`);
+    await refreshWrites();
+}
+
+export async function detachPermission(id) {
+    await request('POST', `/api/permissions/${id}/detach`);
+    await refreshWrites();
+}
+
+export async function fetchPermission(id) {
+    const body = await request('GET', `/api/permissions/${id}`);
+    const index = db.permissions.findIndex((permission) => permission.id === body.data.id);
+    if (index === -1) db.permissions.push(body.data);
+    else db.permissions.splice(index, 1, body.data);
+    return body.data;
+}
+
+export async function saveProfile(payload) {
+    const body = await request('PUT', '/api/profile', payload);
+    Object.assign(db.session.user, body.data);
+    await loadActivity();
+    return body.data;
+}
+
+export async function changePassword(payload) {
+    const body = await request('PUT', '/api/profile/password', payload);
+    await loadActivity();
+    return body;
+}
+
+export async function saveThemePreset(themePreset) {
+    const body = await request('PATCH', '/api/profile/theme', { theme_preset: themePreset || null });
+    Object.assign(db.session.user, body.data);
+    applyTheme();
+    return body.data;
+}
+
+export { firstError };

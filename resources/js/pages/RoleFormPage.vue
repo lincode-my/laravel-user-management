@@ -1,13 +1,14 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
-import { can, db, fmtDate, logActivity, openModal, permissionGroups, save, toast, ui } from '../store';
+import { flagErrors, firstError } from '../api';
+import { can, db, fetchRole, fmtDate, openModal, permissionGroups, saveRole, toast, ui } from '../store';
 
 const route = useRoute();
 const router = useRouter();
 const isCreate = computed(() => route.name === 'role-create');
 const viewOnly = computed(() => route.query.view === '1');
-const record = computed(() => isCreate.value ? null : db.roles.find((role) => role.id === route.params.id));
+const record = computed(() => isCreate.value ? null : db.roles.find((role) => role.id === Number(route.params.id)));
 const locked = computed(() => viewOnly.value || record.value?.code === 'SUPER_ADMIN');
 const canAssign = computed(() => can('role.assign_permission') && !locked.value);
 const tab = ref('details');
@@ -18,7 +19,7 @@ const picked = reactive({});
 const form = reactive({ code: '', name: '', description: '', status: 'Active' });
 const groups = computed(() => permissionGroups());
 const pickedCount = computed(() => Object.keys(picked).length);
-const userCount = computed(() => db.users.filter((user) => !user.deleted_at && user.role_code === record.value?.code).length);
+const userCount = computed(() => record.value?.users_count || 0);
 
 function fill() {
     const role = record.value;
@@ -36,10 +37,14 @@ function fill() {
     queueMicrotask(() => { dirty.value = false; });
 }
 
-watch(() => [route.name, route.params.id, route.query.view], () => {
+watch(() => [route.name, route.params.id, route.query.view], async () => {
     if (!isCreate.value && !record.value) {
-        router.replace({ name: 'not-found' });
-        return;
+        try {
+            await fetchRole(route.params.id);
+        } catch {
+            router.replace({ name: 'not-found' });
+            return;
+        }
     }
     fill();
     ui.pageTitle = isCreate.value ? 'New Role' : (viewOnly.value ? 'View Role' : 'Edit Role');
@@ -103,35 +108,26 @@ function clearAll() {
     Object.keys(picked).forEach((code) => delete picked[code]);
 }
 
-function saveRole() {
-    let bad = !/^[A-Z][A-Z0-9_]{2,49}$/.test(form.code.trim());
+async function submitRole() {
+    let bad = isCreate.value && !/^[A-Z][A-Z0-9_]{2,49}$/.test(form.code.trim());
     errors.code = bad || undefined;
     errors.name = !form.name.trim() || undefined;
-    if (!isCreate.value) errors.code = undefined;
     if (!form.name.trim()) bad = true;
-    if (isCreate.value && db.roles.some((role) => role.code === form.code.trim())) {
-        errors.code = true;
-        bad = true;
-        toast('That code is already in use.', 'error');
-    }
-    if (!/^[A-Z][A-Z0-9_]{2,49}$/.test(form.code.trim())) {
-        errors.code = true;
-        bad = true;
-    }
     if (bad) return;
-    const now = new Date().toISOString();
-    const role = record.value || { id: 'r' + Date.now(), is_system: false, created_at: now, deleted_at: null, permissions: [] };
-    Object.assign(role, {
-        code: form.code.trim(),
+    const payload = {
         name: form.name.trim(),
         description: form.description.trim(),
         status: form.status,
         permissions: Object.keys(picked),
-        updated_at: now,
-    });
-    if (!record.value) db.roles.push(role);
-    save();
-    logActivity(record.value ? 'role.updated' : 'role.created', `${record.value ? 'Updated role ' : 'Created role '}${role.code} (${pickedCount.value} permissions)`);
+    };
+    if (isCreate.value) payload.code = form.code.trim();
+    try {
+        await saveRole(payload, record.value?.id);
+    } catch (error) {
+        flagErrors(errors, error);
+        toast(firstError(error), 'error');
+        return;
+    }
     toast(record.value ? 'Role saved — takes effect on the next request' : 'Role created');
     skipLeave.value = true;
     dirty.value = false;
@@ -243,7 +239,7 @@ onBeforeRouteLeave((to) => {
         </div>
         <div class="form-foot">
             <RouterLink class="btn" to="/roles">{{ locked ? 'Back' : 'Cancel' }}</RouterLink>
-            <button v-if="!locked" class="btn btn-primary" type="button" @click="saveRole">{{ isCreate ? 'Create role' : 'Save changes' }}</button>
+            <button v-if="!locked" class="btn btn-primary" type="button" @click="submitRole">{{ isCreate ? 'Create role' : 'Save changes' }}</button>
         </div>
     </div>
 </template>

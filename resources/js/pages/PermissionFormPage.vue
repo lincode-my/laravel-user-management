@@ -1,19 +1,24 @@
 <script setup>
 import { computed, reactive, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { db, logActivity, save, toast, ui } from '../store';
+import { firstError, flagErrors } from '../api';
+import { db, fetchPermission, savePermission, toast, ui } from '../store';
 
 const route = useRoute();
 const router = useRouter();
 const isCreate = computed(() => route.name === 'permission-create');
-const record = computed(() => isCreate.value ? null : db.permissions.find((permission) => permission.id === route.params.id));
+const record = computed(() => isCreate.value ? null : db.permissions.find((permission) => permission.id === Number(route.params.id)));
 const form = reactive({ code: '', name: '', description: '', status: 'Active' });
 const errors = reactive({});
 
-watch(() => [route.name, route.params.id], () => {
+watch(() => [route.name, route.params.id], async () => {
     if (!isCreate.value && !record.value) {
-        router.replace({ name: 'not-found' });
-        return;
+        try {
+            await fetchPermission(route.params.id);
+        } catch {
+            router.replace({ name: 'not-found' });
+            return;
+        }
     }
     Object.assign(form, {
         code: record.value?.code || '',
@@ -27,38 +32,25 @@ watch(() => [route.name, route.params.id], () => {
 const validCode = computed(() => /^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*$/.test(form.code.trim()));
 const parts = computed(() => form.code.trim().split('.'));
 
-function savePermission() {
+async function submitPermission() {
     const code = form.code.trim();
     errors.code = !validCode.value || undefined;
     errors.name = !form.name.trim() || undefined;
-    let bad = !validCode.value || !form.name.trim();
-    if (isCreate.value && db.permissions.some((permission) => permission.code === code)) {
-        errors.code = true;
-        bad = true;
-        toast('That code already exists.', 'error');
-    }
-    if (bad) return;
-    const now = new Date().toISOString();
-    const permission = record.value || { id: 'p' + Date.now(), is_system: false, created_at: now };
-    Object.assign(permission, {
-        code,
-        resource: code.split('.')[0],
-        action: code.split('.')[1],
+    if (!validCode.value || !form.name.trim()) return;
+    const payload = {
         name: form.name.trim(),
         description: form.description.trim(),
         status: form.status,
-        updated_at: now,
-    });
-    if (!record.value) {
-        db.permissions.push(permission);
-        const admin = db.roles.find((role) => role.code === 'SUPER_ADMIN');
-        if (admin && !admin.permissions.includes(code)) admin.permissions.push(code);
-        toast('Permission created and granted to SUPER_ADMIN');
-    } else {
-        toast('Permission saved');
+    };
+    if (isCreate.value) payload.code = code;
+    try {
+        await savePermission(payload, record.value?.id);
+    } catch (error) {
+        flagErrors(errors, error);
+        toast(firstError(error), 'error');
+        return;
     }
-    save();
-    logActivity(record.value ? 'permission.updated' : 'permission.created', `${record.value ? 'Updated permission ' : 'Created permission '}${code}`);
+    toast(isCreate.value ? 'Permission created and granted to ADMIN' : 'Permission saved');
     router.push('/permissions');
 }
 </script>
@@ -106,7 +98,7 @@ function savePermission() {
         </div>
         <div class="form-foot">
             <RouterLink class="btn" to="/permissions">Cancel</RouterLink>
-            <button class="btn btn-primary" type="button" @click="savePermission">{{ isCreate ? 'Create permission' : 'Save changes' }}</button>
+            <button class="btn btn-primary" type="button" @click="submitPermission">{{ isCreate ? 'Create permission' : 'Save changes' }}</button>
         </div>
     </div>
 </template>

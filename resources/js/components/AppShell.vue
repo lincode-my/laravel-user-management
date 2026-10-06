@@ -1,10 +1,11 @@
 <script setup>
 import { computed, onMounted, onUnmounted } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import Icon from './Icon.vue';
-import { applyTheme, can, currentRole, currentUser, db, fmtRel, initials, resolvedMode, save, ui } from '../store';
+import { applyTheme, can, currentRole, currentUser, db, firstError, fmtRel, initials, resolvedMode, save, signOut, toast, ui } from '../store';
 
 const route = useRoute();
+const router = useRouter();
 
 const nav = [
     { to: '/dashboard', icon: 'dashboard', label: 'Dashboard', perm: null },
@@ -63,8 +64,17 @@ function markRead(item) {
 
 function markAll() {
     db.notifications.forEach((item) => { item.is_read = true; });
-    save();
     ui.dropdown = null;
+}
+
+async function logout() {
+    ui.dropdown = null;
+    try {
+        await signOut();
+        router.push('/');
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 
 onMounted(() => {
@@ -135,13 +145,13 @@ onUnmounted(() => {
                 <div class="menu-anchor" @click.stop>
                     <button class="profile-btn" type="button" @click="toggleDropdown('profile', $event)">
                         <div class="avatar">{{ initials(me) }}</div>
-                        <div class="who"><b>{{ me.first_name }} {{ me.last_name }}</b><span>{{ role ? role.name : 'No role' }}</span></div>
+                        <div class="who"><b>{{ me?.first_name }} {{ me?.last_name }}</b><span>{{ role ? role.name : 'No role' }}</span></div>
                         <Icon name="chev" :size="14" />
                     </button>
                     <div v-if="ui.dropdown === 'profile'" class="dropdown narrow">
                         <RouterLink class="menu-row" to="/profile" @click="ui.dropdown = null"><Icon name="user" :size="16" />My Profile</RouterLink>
                         <RouterLink class="menu-row" to="/profile?tab=password" @click="ui.dropdown = null"><Icon name="lock" :size="16" />Change Password</RouterLink>
-                        <RouterLink class="menu-row" to="/" @click="ui.dropdown = null"><Icon name="logout" :size="16" />Logout</RouterLink>
+                        <a class="menu-row" href="#" @click.prevent="logout"><Icon name="logout" :size="16" />Logout</a>
                     </div>
                 </div>
             </header>

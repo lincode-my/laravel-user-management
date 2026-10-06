@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateThemeRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->input('theme_preset') === '') {
+            $this->merge(['theme_preset' => null]);
+        }
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'theme_preset' => ['nullable', 'string', Rule::in([
+                'Default Blue',
+                'Corporate Navy',
+                'Emerald',
+                'Slate',
+                'Violet',
+                'Amber',
+            ])],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'theme_preset.in' => 'Choose a palette from the list.',
+        ];
+    }
+}

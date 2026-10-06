@@ -1,14 +1,15 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+import { flagErrors, firstError } from '../api';
 import { COUNTRIES } from '../mock';
-import { can, db, flag, fmtDate, fmtRel, logActivity, openModal, passwordRules, save, toast, ui } from '../store';
+import { can, db, fetchUser, flag, fmtDate, fmtRel, openModal, passwordRules, saveUser, toast, ui } from '../store';
 
 const route = useRoute();
 const router = useRouter();
 const isCreate = computed(() => route.name === 'user-create');
 const viewOnly = computed(() => route.query.view === '1');
-const record = computed(() => isCreate.value ? null : db.users.find((user) => user.id === route.params.id));
+const record = computed(() => isCreate.value ? null : db.users.find((user) => user.id === Number(route.params.id)));
 const skipLeave = ref(false);
 const dirty = ref(false);
 const errors = reactive({});
@@ -22,7 +23,10 @@ const blank = () => ({
     email: '',
     country: '+60|MY',
     phone_number: '',
-    role_code: 'VIEWER',
+    role_code: db.roles.find((role) => role.status === 'Active' && role.code === 'USER')?.code
+        || db.roles.find((role) => role.status === 'Active' && !role.is_system)?.code
+        || db.roles.find((role) => role.status === 'Active')?.code
+        || '',
     status: 'Pending',
 });
 
@@ -47,10 +51,14 @@ function fill() {
     queueMicrotask(() => { dirty.value = false; });
 }
 
-watch(() => [route.name, route.params.id, route.query.view], () => {
+watch(() => [route.name, route.params.id, route.query.view], async () => {
     if (!isCreate.value && !record.value) {
-        router.replace({ name: 'not-found' });
-        return;
+        try {
+            await fetchUser(route.params.id);
+        } catch {
+            router.replace({ name: 'not-found' });
+            return;
+        }
     }
     fill();
     ui.pageTitle = isCreate.value ? 'New User' : (viewOnly.value ? 'View User' : 'Edit User');
@@ -78,7 +86,7 @@ async function submit() {
     bad = fail('username', !/^[a-z0-9._]{3,50}$/.test(username)) || bad;
     bad = fail('first_name', !form.first_name.trim()) || bad;
     bad = fail('last_name', !form.last_name.trim()) || bad;
-    bad = fail('email', !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || db.users.some((user) => user.email === email && user.id !== record.value?.id)) || bad;
+    bad = fail('email', !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) || bad;
     bad = fail('phone_number', !/^[0-9]{7,15}$/.test(form.phone_number.trim())) || bad;
     if (isCreate.value) bad = fail('confirm', password.value !== confirmPassword.value || !password.value || rules.value.some((rule) => !rule[1])) || bad;
     if (bad) {
@@ -88,16 +96,7 @@ async function submit() {
         return;
     }
     const [countryCode, countryIso] = form.country.split('|');
-    const now = new Date().toISOString();
-    const user = record.value || {
-        id: 'u' + Date.now(),
-        created_at: now,
-        deleted_at: null,
-        last_login_at: null,
-        theme_preset: null,
-    };
-    Object.assign(user, {
-        username,
+    const payload = {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         email,
@@ -106,11 +105,21 @@ async function submit() {
         phone_number: form.phone_number.trim(),
         role_code: form.role_code,
         status: form.status,
-        updated_at: now,
-    });
-    if (!record.value) db.users.unshift(user);
-    save();
-    logActivity(record.value ? 'user.updated' : 'user.created', `${record.value ? 'Updated user ' : 'Created user '}${user.username}`);
+    };
+    if (isCreate.value) {
+        payload.username = username;
+        payload.password = password.value;
+        payload.password_confirmation = confirmPassword.value;
+    }
+    try {
+        await saveUser(payload, record.value?.id);
+    } catch (error) {
+        flagErrors(errors, error);
+        toast(firstError(error), 'error');
+        await nextTick();
+        document.querySelector('.invalid input, .invalid select')?.focus();
+        return;
+    }
     toast(record.value ? 'Changes saved' : 'User created');
     skipLeave.value = true;
     dirty.value = false;

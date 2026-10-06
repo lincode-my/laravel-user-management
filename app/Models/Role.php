@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 #[Fillable(['code', 'name', 'description', 'status', 'is_system'])]
 class Role extends Model
@@ -43,5 +44,29 @@ class Role extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    /**
+     * @param  list<string>  $codes
+     */
+    public function syncPermissionCodes(array $codes): void
+    {
+        $ids = Permission::query()->whereIn('code', $codes)->pluck('id');
+
+        $this->permissions()->sync($ids);
+    }
+
+    public static function uniqueCopyCode(string $code): string
+    {
+        $base = rtrim(Str::limit($code, 40, ''), '_');
+        $candidate = $base.'_COPY';
+        $suffix = 2;
+
+        while (static::query()->where('code', $candidate)->exists()) {
+            $candidate = $base.'_COPY'.$suffix;
+            $suffix++;
+        }
+
+        return $candidate;
     }
 }

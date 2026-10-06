@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import StatusBadge from '../components/StatusBadge.vue';
 import { PRESETS } from '../mock';
-import { applyTheme, can, currentRole, currentUser, db, effectiveCodes, fmtDate, fmtRel, initials, logActivity, passwordRules, save, toast, ui } from '../store';
+import { firstError } from '../api';
+import { applyTheme, can, changePassword, currentRole, currentUser, db, effectiveCodes, fmtDate, fmtRel, initials, passwordRules, save, saveProfile, saveThemePreset, toast, ui } from '../store';
 
 const route = useRoute();
 const router = useRouter();
@@ -27,30 +28,47 @@ watch(() => route.query.tab, (value) => {
     if (tabs.includes(value) && value !== tab.value) tab.value = value;
 });
 
-function saveDetails() {
+async function saveDetails() {
     if (!can('profile.update')) return;
-    me.value.updated_at = new Date().toISOString();
-    save();
-    logActivity('profile.updated', 'Updated own profile');
-    toast('Profile saved');
+    try {
+        await saveProfile({
+            first_name: me.value.first_name,
+            last_name: me.value.last_name,
+            email: me.value.email,
+        });
+        toast('Profile saved');
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 
-function savePassword() {
+async function savePassword() {
     if (!current.value) return toast('Enter your current password.', 'error');
     if (rules.value.some((rule) => !rule[1])) return toast('The new password does not meet the policy.', 'error');
     if (nextPassword.value !== confirmPassword.value) return toast('The two new passwords do not match.', 'error');
-    current.value = '';
-    nextPassword.value = '';
-    confirmPassword.value = '';
-    logActivity('profile.password_changed', 'Changed own password');
-    toast('Password changed');
+    try {
+        await changePassword({
+            current_password: current.value,
+            password: nextPassword.value,
+            password_confirmation: confirmPassword.value,
+        });
+        current.value = '';
+        nextPassword.value = '';
+        confirmPassword.value = '';
+        toast('Password changed');
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 
-function pickPreset(name) {
-    me.value.theme_preset = name || null;
-    save();
-    applyTheme();
-    toast(name ? 'Your palette is now ' + name : 'Following the company default');
+async function pickPreset(name) {
+    if (!can('profile.update')) return;
+    try {
+        await saveThemePreset(name || null);
+        toast(name ? 'Your palette is now ' + name : 'Following the company default');
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 
 function pickMode(mode) {

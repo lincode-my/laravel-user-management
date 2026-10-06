@@ -4,15 +4,15 @@ import { useRouter } from 'vue-router';
 import DataList from '../components/DataList.vue';
 import Icon from '../components/Icon.vue';
 import StatusBadge from '../components/StatusBadge.vue';
-import { can, db, fmtDate, logActivity, openModal, save, toast } from '../store';
+import { can, db, deleteRole, duplicateRole, firstError, fmtDate, openModal, toast } from '../store';
 
 const router = useRouter();
 
 const columns = [
     { key: 'code', label: 'Code' },
     { key: 'name', label: 'Name' },
-    { key: 'users', label: 'Users', align: 'right', sortValue: (row) => userCount(row.code) },
-    { key: 'perms', label: 'Permissions', align: 'right', sortValue: (row) => row.permissions.length },
+    { key: 'users', label: 'Users', align: 'right', sortValue: (row) => row.users_count || 0 },
+    { key: 'perms', label: 'Permissions', align: 'right', sortValue: (row) => (row.permissions || []).length },
     { key: 'status', label: 'Status' },
     { key: 'created_at', label: 'Created At' },
     { key: 'updated_at', label: 'Updated At' },
@@ -20,25 +20,19 @@ const columns = [
 ];
 
 const filters = [{ key: 'status', label: 'Status', options: ['Active', 'Inactive'] }];
-const userCount = (code) => db.users.filter((user) => !user.deleted_at && user.role_code === code).length;
 const rows = computed(() => db.roles);
 
-function duplicate(role) {
-    db.roles.push({
-        ...JSON.parse(JSON.stringify(role)),
-        id: 'r' + Date.now(),
-        code: role.code + '_COPY',
-        name: role.name + ' (copy)',
-        is_system: false,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-    });
-    save();
-    toast('Role duplicated');
+async function duplicate(role) {
+    try {
+        await duplicateRole(role.id);
+        toast('Role duplicated');
+    } catch (error) {
+        toast(firstError(error), 'error');
+    }
 }
 
 function remove(role) {
-    const count = userCount(role.code);
+    const count = role.users_count || 0;
     if (count) {
         openModal({
             title: 'Cannot delete ' + role.code,
@@ -54,12 +48,13 @@ function remove(role) {
         danger: true,
         confirm: 'Delete',
         body: 'No user holds this role, so nothing loses access.',
-        onConfirm: () => {
-            const index = db.roles.findIndex((item) => item.id === role.id);
-            if (index >= 0) db.roles.splice(index, 1);
-            save();
-            logActivity('role.deleted', 'Deleted role ' + role.code);
-            toast('Role deleted');
+        onConfirm: async () => {
+            try {
+                await deleteRole(role.id);
+                toast('Role deleted');
+            } catch (error) {
+                toast(firstError(error), 'error');
+            }
         },
     });
 }
@@ -95,8 +90,8 @@ function remove(role) {
                 <div class="cell-strong">{{ row.name }}</div>
                 <div class="cell-sub">{{ row.description }}</div>
             </template>
-            <RouterLink v-else-if="column.key === 'users'" :to="'/users?role=' + encodeURIComponent(row.name)">{{ userCount(row.code) }}</RouterLink>
-            <template v-else-if="column.key === 'perms'">{{ row.permissions.length }} / {{ db.permissions.length }}</template>
+            <RouterLink v-else-if="column.key === 'users'" :to="'/users?role=' + encodeURIComponent(row.name)">{{ row.users_count || 0 }}</RouterLink>
+            <template v-else-if="column.key === 'perms'">{{ (row.permissions || []).length }} / {{ db.permissions.length }}</template>
             <StatusBadge v-else-if="column.key === 'status'" :status="row.status" />
             <template v-else-if="column.key === 'created_at'">{{ fmtDate(row.created_at) }}</template>
             <template v-else-if="column.key === 'updated_at'">{{ fmtDate(row.updated_at) }}</template>

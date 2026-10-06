@@ -14,6 +14,12 @@ function count(status) {
 }
 
 const inactive = computed(() => count('Inactive') + count('Suspended'));
+const addedThisMonth = computed(() => {
+    const start = new Date();
+    start.setDate(1);
+    start.setHours(0, 0, 0, 0);
+    return live.value.filter((user) => new Date(user.created_at) >= start).length;
+});
 
 const series = computed(() => {
     const steps = range.value === 30 ? 30 : 12;
@@ -46,7 +52,7 @@ const statusParts = computed(() => [
 
 const ranks = computed(() => db.roles.map((role) => ({
     name: role.name,
-    value: live.value.filter((user) => user.role_code === role.code).length,
+    value: role.users_count ?? live.value.filter((user) => user.role_code === role.code).length,
 })));
 
 const recent = computed(() => db.activity.slice(0, 5));
@@ -56,12 +62,12 @@ const activeShare = computed(() => live.value.length ? Math.round(count('Active'
 <template>
     <div class="page-head">
         <div>
-            <h1>Good to see you, {{ currentUser().first_name }}</h1>
-            <div class="sub">Viewing the console as <b>{{ currentRole()?.name }}</b> · {{ effectiveCodes().length }} of {{ db.permissions.length }} permissions</div>
+            <h1>Good to see you, {{ currentUser()?.first_name }}</h1>
+            <div class="sub">Viewing the console as <b>{{ currentRole()?.name }}</b> · {{ effectiveCodes().length }}<template v-if="db.permissions.length"> of {{ db.permissions.length }}</template> permissions</div>
         </div>
     </div>
     <div class="stats">
-        <div class="card stat"><div class="label">Total Users</div><div class="value">{{ live.length }}</div><div class="delta up">+4 this month</div></div>
+        <div class="card stat"><div class="label">Total Users</div><div class="value">{{ live.length }}</div><div class="delta up">{{ addedThisMonth }} added this month</div></div>
         <div class="card stat"><div class="label">Active</div><div class="value">{{ count('Active') }}</div><div class="delta">{{ activeShare }}% of total</div></div>
         <div class="card stat"><div class="label">Inactive</div><div class="value">{{ inactive }}</div><div class="delta down">includes suspended</div></div>
         <div class="card stat"><div class="label">Pending</div><div class="value">{{ count('Pending') }}</div><div class="delta"><RouterLink to="/users?status=Pending">Review now</RouterLink></div></div>

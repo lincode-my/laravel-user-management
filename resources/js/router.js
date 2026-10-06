@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import { can, ui } from './store';
+import { bootstrap, can, currentUser, ui } from './store';
 import LoginPage from './pages/LoginPage.vue';
 import DashboardPage from './pages/DashboardPage.vue';
 import UsersPage from './pages/UsersPage.vue';
@@ -56,14 +56,29 @@ const router = createRouter({
     },
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
     ui.pageTitle = '';
     ui.dropdown = null;
     ui.drawer = false;
+
+    try {
+        await bootstrap();
+    } catch {
+        return { name: 'login' };
+    }
+
+    if (to.meta.guest) {
+        if (currentUser()) return { name: 'dashboard' };
+        return true;
+    }
+
+    if (!currentUser()) return { name: 'login' };
+
     const perm = typeof to.meta.perm === 'function' ? to.meta.perm(to) : to.meta.perm;
     if (perm && !can(perm)) {
         return { name: 'forbidden', query: { need: perm } };
     }
+
     return true;
 });
 
