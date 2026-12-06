@@ -2,7 +2,7 @@
 
 PHPUnit and Laravel provide features for most testing needs. Find an existing feature before implementing the behavior by hand.
 
-- Give `search-docs` the capability you need rather than the name of a method you remember. It returns Laravel testing documentation for the installed version.
+- Search the official Laravel testing documentation for the installed version by the capability you need rather than the name of a method you remember.
 - Fetch `https://phpunit.de/documentation.html` for version-specific PHPUnit attributes, assertions, and command-line options.
 - If a search returns no results, tell the user that the installed version does not provide the feature. Do not write an API that you have not confirmed.
 
