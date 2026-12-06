@@ -1,3 +1,27 @@
+# laravel-user-management · Claude 工作说明
+
+Laravel 13 + Vue（Vite）的用户管理后台，有用户、角色、权限、活动记录、公司设置和个人资料，前端用 session 呼叫 API。
+`app/Http/Controllers`：Session / User / Role / Permission / Activity / Setting / Profile / PasswordResetLink；`routes/web.php`：路由；`resources/js`：Vue SPA（`App.vue`、`router.js`、`store.js`、`api.js`）；`database/`：migrations、seeders；`tests/Feature`：测试。
+**功能地图：`docs/features/INDEX.md`，动手前先读相关功能文件。**
+
+## 每个 request 的流程
+
+1. **问清楚**：有任何疑问都要问，一次只问一条，问到没有 open question 才开工。不要假设 LC 会照规则讲话；需求偏离或范围太大（哪个服务 / 主机 / 环境）就先问。
+2. **Spec**：复制 `docs/specs/_TEMPLATE.md` 为 `docs/specs/NNN-<名>.md`，状态「进行中」。每完成一步就更新；卡住改「卡住」并写原因。Spec 决定 request 是做完还是卡着。
+3. **先写测试**：改代码前先写 test case（`tests/Feature/<Name>Test.php`，用 `php artisan make:test --phpunit <Name>Test` 生成，不需要另外登记），单独 commit。纯文案、样式、排版改动不用写测试。
+4. **小 commit**：一个 commit 只做一件事、改动尽量小；message 用简短英文；直接 commit 到 `main`。
+5. **跑测试**：`composer test` + `vendor/bin/pint --dirty --format agent`，不过就改到过。
+6. **通知**：在对话里回报做了什么、测试结果、commit 列表；spec 改「待验收」。不开 PR，直接推 `main`。
+7. **Green light**：LC 验收通过后，spec 改「已关闭」（目前没有部署流程）。
+8. **更新文件**：改 `docs/features/` 受影响的档案（和 `INDEX.md`），写上 spec 编号，commit。做完这步才算结束。
+
+## 限制
+
+- 不读、不印 key、`.env`、secrets。
+- 不打 `.tgz` 备份，回滚用 git。
+- 对外写入（Slack、Jira、服务器）一律走 AI OS 审批，不绕过；git push 到 `main` 已获 LC 同意。
+- 不删用户档案，除非 LC 明说。
+
 === foundation rules ===
 
 # Project Guidelines
